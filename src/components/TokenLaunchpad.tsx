@@ -11,24 +11,9 @@ import {
   validate,
   type FormState,
 } from "../lib/validate-token";
-import {
-  createInitializeMetadataPointerInstruction,
-  createInitializeMint2Instruction,
-  ExtensionType,
-  getMintLen,
-  LENGTH_SIZE,
-  TOKEN_2022_PROGRAM_ID,
-  TYPE_SIZE,
-} from "@solana/spl-token";
-import {
-  createInitializeInstruction,
-  createUpdateFieldInstruction,
-  pack,
-} from "@solana/spl-token-metadata";
-import { Keypair, SystemProgram, Transaction } from "@solana/web3.js";
+import { buildMintTransaction } from "../lib/build-mint-transaction";
+import { Keypair } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
-
-const DECIMALS = 6;
 
 const initialForm: FormState = {
   name: "",
@@ -75,71 +60,14 @@ export default function TokenLaunchpad() {
     try {
       const mint = Keypair.generate();
 
-      // Token-2022 mint with the metadata stored on-chain: the metadata
-      // pointer makes the mint itself the metadata account.
-      const additionalMetadata: [string, string][] = image
-        ? [["image", image]]
-        : [];
-      const metadataSize =
-        TYPE_SIZE +
-        LENGTH_SIZE +
-        pack({
-          mint: mint.publicKey,
-          updateAuthority: payer,
-          name,
-          symbol,
-          uri,
-          additionalMetadata,
-        }).length;
-      const mintSize = getMintLen([ExtensionType.MetadataPointer]);
-      const lamports = await connection.getMinimumBalanceForRentExemption(
-        mintSize + metadataSize,
-      );
-
-      const transaction = new Transaction().add(
-        SystemProgram.createAccount({
-          fromPubkey: payer,
-          newAccountPubkey: mint.publicKey,
-          space: mintSize,
-          lamports,
-          programId: TOKEN_2022_PROGRAM_ID,
-        }),
-        createInitializeMetadataPointerInstruction(
-          mint.publicKey,
-          payer,
-          mint.publicKey,
-          TOKEN_2022_PROGRAM_ID,
-        ),
-        createInitializeMint2Instruction(
-          mint.publicKey,
-          DECIMALS,
-          payer,
-          payer,
-          TOKEN_2022_PROGRAM_ID,
-        ),
-        createInitializeInstruction({
-          programId: TOKEN_2022_PROGRAM_ID,
-          metadata: mint.publicKey,
-          updateAuthority: payer,
-          mint: mint.publicKey,
-          mintAuthority: payer,
-          name,
-          symbol,
-          uri,
-        }),
-      );
-
-      for (const [field, value] of additionalMetadata) {
-        transaction.add(
-          createUpdateFieldInstruction({
-            programId: TOKEN_2022_PROGRAM_ID,
-            metadata: mint.publicKey,
-            updateAuthority: payer,
-            field,
-            value,
-          }),
-        );
-      }
+      const transaction = await buildMintTransaction(connection, {
+        payer,
+        mint: mint.publicKey,
+        name,
+        symbol,
+        uri,
+        image,
+      });
 
       const { blockhash, lastValidBlockHeight } =
         await connection.getLatestBlockhash("finalized");
