@@ -4,6 +4,11 @@ A small React + Vite app for creating Token-2022 tokens on Solana devnet, with
 name, symbol, image and metadata URI stored on-chain via the metadata pointer
 and token-metadata extensions.
 
+![Token Launchpad](docs/screenshot.png)
+
+To try it, you need a wallet set to devnet and free test SOL from
+[faucet.solana.com](https://faucet.solana.com).
+
 ## Features
 
 - Connect a Solana wallet (Phantom, Solflare, and other Wallet Standard wallets).
