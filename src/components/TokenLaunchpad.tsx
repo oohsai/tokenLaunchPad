@@ -5,6 +5,13 @@ import { Input } from "./ui/input";
 import { Button } from "./ui/button";
 import { TokenPreview } from "./TokenPreview";
 import {
+  MAX_NAME_LENGTH,
+  MAX_SYMBOL_LENGTH,
+  MAX_URL_LENGTH,
+  validate,
+  type FormState,
+} from "../lib/validate-token";
+import {
   createInitializeMetadataPointerInstruction,
   createInitializeMint2Instruction,
   ExtensionType,
@@ -22,15 +29,6 @@ import { Keypair, SystemProgram, Transaction } from "@solana/web3.js";
 import { useConnection, useWallet } from "@solana/wallet-adapter-react";
 
 const DECIMALS = 6;
-const MAX_NAME_LENGTH = 32;
-const MAX_SYMBOL_LENGTH = 10;
-
-type FormState = {
-  name: string;
-  symbol: string;
-  image: string;
-  metadata: string;
-};
 
 const initialForm: FormState = {
   name: "",
@@ -38,28 +36,6 @@ const initialForm: FormState = {
   image: "",
   metadata: "",
 };
-
-function isHttpUrl(value: string) {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function validate({ name, symbol, image, metadata }: FormState) {
-  if (!name.trim()) return "Name is required";
-  if (name.trim().length > MAX_NAME_LENGTH)
-    return `Name must be ${MAX_NAME_LENGTH} characters or fewer`;
-  if (!symbol.trim()) return "Symbol is required";
-  if (symbol.trim().length > MAX_SYMBOL_LENGTH)
-    return `Symbol must be ${MAX_SYMBOL_LENGTH} characters or fewer`;
-  if (image && !isHttpUrl(image)) return "Image URL must be a valid http(s) URL";
-  if (metadata && !isHttpUrl(metadata))
-    return "Metadata must be a valid http(s) URL";
-  return null;
-}
 
 export default function TokenLaunchpad() {
   const wallet = useWallet();
@@ -173,10 +149,13 @@ export default function TokenLaunchpad() {
       const signature = await wallet.sendTransaction(transaction, connection, {
         signers: [mint],
       });
-      await connection.confirmTransaction(
+      const { value } = await connection.confirmTransaction(
         { signature, blockhash, lastValidBlockHeight },
         "confirmed",
       );
+      if (value.err) {
+        throw new Error(`Transaction failed: ${JSON.stringify(value.err)}`);
+      }
 
       const mintAddress = mint.publicKey.toBase58();
       toast.success(`Created ${symbol}`, { description: mintAddress });
@@ -240,6 +219,7 @@ export default function TokenLaunchpad() {
           <Input
             id="image"
             placeholder="https://…/logo.png"
+            maxLength={MAX_URL_LENGTH}
             value={form.image}
             onChange={handleChange}
             autoComplete="off"
@@ -250,6 +230,7 @@ export default function TokenLaunchpad() {
           <Input
             id="metadata"
             placeholder="https://…/metadata.json"
+            maxLength={MAX_URL_LENGTH}
             value={form.metadata}
             onChange={handleChange}
             autoComplete="off"
