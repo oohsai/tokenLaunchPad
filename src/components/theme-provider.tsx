@@ -1,73 +1,94 @@
-import { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "dark" | "light" | "system";
+import { useEffect, useState, type ReactNode } from "react";
+import {
+  PALETTES,
+  ThemeProviderContext,
+  type Palette,
+  type ResolvedTheme,
+  type Theme,
+} from "../hooks/use-theme";
 
 type ThemeProviderProps = {
-  children: React.ReactNode;
+  children: ReactNode;
   defaultTheme?: Theme;
+  defaultPalette?: Palette;
   storageKey?: string;
+  paletteStorageKey?: string;
 };
 
-type ThemeProviderState = {
-  theme: Theme;
-  setTheme: (theme: Theme) => void;
-};
+function readStorage(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
 
-const initialState: ThemeProviderState = {
-  theme: "system",
-  setTheme: () => null,
-};
+function writeStorage(key: string, value: string) {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Storage can be unavailable (private mode); the choice just won't persist.
+  }
+}
 
-const ThemeProviderContext = createContext<ThemeProviderState>(initialState);
+function isPalette(value: string | null): value is Palette {
+  return PALETTES.some((p) => p.id === value);
+}
+
+function systemTheme(): ResolvedTheme {
+  return window.matchMedia("(prefers-color-scheme: dark)").matches
+    ? "dark"
+    : "light";
+}
 
 export function ThemeProvider({
   children,
-  defaultTheme = "system",
+  defaultTheme = "light",
+  defaultPalette = "aubergine",
   storageKey = "vite-ui-theme",
-  ...props
+  paletteStorageKey = "vite-ui-palette",
 }: ThemeProviderProps) {
   const [theme, setTheme] = useState<Theme>(
-    () => (localStorage.getItem(storageKey) as Theme) || defaultTheme
+    () => (readStorage(storageKey) as Theme) || defaultTheme
   );
+  const [palette, setPalette] = useState<Palette>(() => {
+    // ?palette=mocha lets a specific version be linked or screenshotted.
+    const fromUrl = new URLSearchParams(window.location.search).get("palette");
+    if (isPalette(fromUrl)) return fromUrl;
+    const stored = readStorage(paletteStorageKey);
+    return isPalette(stored) ? stored : defaultPalette;
+  });
+
+  const resolvedTheme: ResolvedTheme =
+    theme === "system" ? systemTheme() : theme;
 
   useEffect(() => {
     const root = window.document.documentElement;
-
     root.classList.remove("light", "dark");
+    root.classList.add(resolvedTheme);
+  }, [resolvedTheme]);
 
-    if (theme === "system") {
-      const systemTheme = window.matchMedia("(prefers-color-scheme: dark)")
-        .matches
-        ? "dark"
-        : "light";
-
-      root.classList.add(systemTheme);
-      return;
-    }
-
-    root.classList.add(theme);
-  }, [theme]);
+  useEffect(() => {
+    window.document.documentElement.dataset.palette = palette;
+  }, [palette]);
 
   const value = {
     theme,
+    resolvedTheme,
     setTheme: (theme: Theme) => {
-      localStorage.setItem(storageKey, theme);
+      writeStorage(storageKey, theme);
       setTheme(theme);
+    },
+    palette,
+    setPalette: (palette: Palette) => {
+      writeStorage(paletteStorageKey, palette);
+      setPalette(palette);
     },
   };
 
   return (
-    <ThemeProviderContext.Provider {...props} value={value}>
+    <ThemeProviderContext.Provider value={value}>
       {children}
     </ThemeProviderContext.Provider>
   );
 }
-
-export const useTheme = () => {
-  const context = useContext(ThemeProviderContext);
-
-  if (context === undefined)
-    throw new Error("useTheme must be used within a ThemeProvider");
-
-  return context;
-};
